@@ -14,7 +14,14 @@ def searches(monkeypatch):
         made.append(url)
         if "nowhere" in url:
             return []
-        return [{"lat": "45.5", "lon": "-122.6", "display_name": "The place we matched"}]
+        return [
+            {
+                "lat": "45.5",
+                "lon": "-122.6",
+                "display_name": "The place we matched",
+                "place_rank": 26 if "long+street" in url else 30,
+            }
+        ]
 
     monkeypatch.setattr(geocode, "get_json", fake_get_json)
     monkeypatch.setattr(geocode, "SECONDS_BETWEEN_REQUESTS", 0)
@@ -31,6 +38,15 @@ def test_only_looks_up_missing_locations(searches, tmp_path):
     assert len(searches) == 1
     assert "q=1+Main+St+%26+Oak&" in searches[0]
     assert lines == ["1 Main St & Oak  ->  The place we matched"]
+
+
+def test_warns_every_time_without_an_exact_match(searches, tmp_path):
+    for _ in range(2):
+        lines = []
+        geocode.locate(
+            [Stop("A", "1 long street")], cache_file=tmp_path / "c.json", report=lines.append
+        )
+        assert lines[-1] == "Only found the street or area of 1 long street. Check it on the map"
 
 
 def test_answers_are_remembered(searches, tmp_path):

@@ -6,10 +6,15 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from route_optimizer import travel
+from route_optimizer import travel, web
 from route_optimizer.errors import RouteError
 from route_optimizer.stops import Stop
 from route_optimizer.travel import OsrmRouter, StraightLineRouter, distance_metres
+
+
+@pytest.fixture(autouse=True)
+def no_waiting(monkeypatch):
+    monkeypatch.setattr(web, "SECONDS_BEFORE_RETRY", 0)
 
 
 def make_stops(count):
@@ -25,6 +30,9 @@ class FakeOsrm(BaseHTTPRequestHandler):
     """Answers like OSRM does, including its limit on the table size."""
 
     def do_GET(self):
+        if self.server.busy_status:
+            self.send_error(self.server.busy_status)
+            return
         url = urlsplit(self.path)
         _, service, _, _, coordinates = url.path.split("/")
         options = {key: values[0] for key, values in parse_qs(url.query).items()}
@@ -71,6 +79,7 @@ class FakeOsrm(BaseHTTPRequestHandler):
 @pytest.fixture
 def server():
     server = ThreadingHTTPServer(("127.0.0.1", 0), FakeOsrm)
+    server.busy_status = None
     server.unreachable = False
     server.metres_to_road = 5
     server.url = f"http://127.0.0.1:{server.server_port}/"
@@ -116,6 +125,13 @@ def test_explanation_from_the_server_is_shown(server, monkeypatch):
         OsrmRouter(server.url).travel_times(make_stops(150))
 
 
+@pytest.mark.parametrize("status", [429, 503])
+def test_busy_server(server, status):
+    server.busy_status = status
+    with pytest.raises(RouteError, match="busy .* Wait a minute"):
+        OsrmRouter(server.url).travel_times(make_stops(2))
+
+
 def test_no_connection():
     with pytest.raises(RouteError, match="could not reach the routing server"):
         OsrmRouter("http://127.0.0.1:9").travel_times(make_stops(2))
@@ -138,15 +154,41 @@ def test_broken_replies_are_explained(reply):
     with socket.create_server(("127.0.0.1", 0)) as listener:
 
         def answer():
-            connection, _ = listener.accept()
-            with connection:
-                connection.recv(65536)
-                connection.sendall(reply)
+            for _ in range(web.ATTEMPTS):
+                connection, _ = listener.accept()
+                with connection:
+                    connection.recv(65536)
+                    connection.sendall(reply)
 
         threading.Thread(target=answer, daemon=True).start()
         url = f"http://127.0.0.1:{listener.getsockname()[1]}"
         with pytest.raises(RouteError, match="could not reach the routing server"):
             OsrmRouter(url).travel_times(make_stops(2))
+
+
+def test_dropped_connections_are_tried_again(server, monkeypatch):
+    real_urlopen = web.urllib.request.urlopen
+    calls = []
+
+    def unreliable_urlopen(*args, **options):
+        calls.append(args)
+        if len(calls) < web.ATTEMPTS:
+            raise ConnectionResetError("dropped")
+        return real_urlopen(*args, **options)
+
+    monkeypatch.setattr(web.urllib.request, "urlopen", unreliable_urlopen)
+    assert len(OsrmRouter(server.url).travel_times(make_stops(2))) == 2
+    assert len(calls) == web.ATTEMPTS
+
+
+def test_waits_longer_before_each_new_attempt(server, monkeypatch):
+    server.busy_status = 503
+    waits = []
+    monkeypatch.setattr(web, "SECONDS_BEFORE_RETRY", 1)
+    monkeypatch.setattr(web.time, "sleep", waits.append)
+    with pytest.raises(RouteError, match="busy"):
+        OsrmRouter(server.url).travel_times(make_stops(2))
+    assert waits == [1, 2, 4]
 
 
 def test_public_server_gets_one_request_per_second(monkeypatch):

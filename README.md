@@ -2,7 +2,7 @@
 
 Give it a list of delivery stops and it finds the fastest order to drive them, using real road travel times. It prints the route and can draw it on an interactive map.
 
-![Map of an optimized 24-stop route through Portland](docs/map.png)
+![Map of an optimized 24-stop route through Portland](docs/map.jpg)
 
 ## Results
 
@@ -48,12 +48,14 @@ Depot,"1 Main St, Portland, OR"
 Package 1,"200 Oak St, Portland, OR"
 ```
 
+The tool prints the place it found for each new address, so check that list once. OpenStreetMap does not know every house number. If it only finds the street or neighbourhood, the tool says so.
+
 You can use `lat` and `lon` columns instead of addresses, or a `.txt` file with one address per line.
 
 | Option | What it does |
 |---|---|
 | `--open` | Shows the route on an interactive map in your browser |
-| `--map FILE` | Saves the map as a web page. Opened straight from disk it has no street background, because OpenStreetMap only serves pages with a web address. That includes opening it on a phone |
+| `--map FILE` | Saves the map as a web page. Opened straight from disk it has no street background, because OpenStreetMap asks pages to send their web address and a file has none. That includes opening it on a phone |
 | `--csv FILE` | Saves the ordered stops |
 | `--one-way` | Ends at the last stop instead of driving back to the start |
 | `--offline` | Estimates times from straight-line distances instead of asking a routing server. Needs `lat` and `lon` columns |

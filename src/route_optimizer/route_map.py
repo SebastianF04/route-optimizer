@@ -55,7 +55,7 @@ def build_map(
 def show_map(html: str) -> None:
     """Open the map in the browser and keep it available until Ctrl-C is pressed.
 
-    A page opened straight from disk gets no street images from OpenStreetMap,
+    OpenStreetMap asks pages to send their web address. A file on disk has none,
     so the map is served from this computer instead. 127.0.0.1 means that no
     other computer can reach it.
     """

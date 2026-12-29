@@ -21,6 +21,7 @@ from route_optimizer.web import get_json
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org"
 SECONDS_BETWEEN_REQUESTS = 1.0
+BUILDING_RANK = 30
 
 
 def default_cache_file() -> Path:
@@ -43,15 +44,15 @@ def locate(
     cache = _load(cache_file)
     located = []
     not_found = []
-    last_request = None
+    last_reply = None
     for stop in stops:
         if not stop.has_location:
             if stop.address not in cache:
-                if last_request is not None:
-                    wait = last_request + SECONDS_BETWEEN_REQUESTS - time.monotonic()
+                if last_reply is not None:
+                    wait = last_reply + SECONDS_BETWEEN_REQUESTS - time.monotonic()
                     time.sleep(max(0.0, wait))
-                last_request = time.monotonic()
                 match = _search(stop.address)
+                last_reply = time.monotonic()
                 if match is None:
                     not_found.append(stop.address)
                     continue
@@ -59,6 +60,8 @@ def locate(
                 _save(cache_file, cache)  # keep what we have if a later one fails
                 report(f"{stop.address}  ->  {match['match']}")
             found = cache[stop.address]
+            if not found["exact"]:
+                report(f"Only found the street or area of {stop.address}. Check it on the map")
             stop = replace(stop, lat=found["lat"], lon=found["lon"])
         located.append(stop)
     if not_found:
@@ -75,14 +78,22 @@ def _search(address: str) -> dict | None:
     if not results:
         return None
     best = results[0]
-    return {"lat": float(best["lat"]), "lon": float(best["lon"]), "match": best["display_name"]}
+    return {
+        "lat": float(best["lat"]),
+        "lon": float(best["lon"]),
+        "match": best["display_name"],
+        # Lower ranks are streets, neighbourhoods and cities instead of one building.
+        "exact": best["place_rank"] >= BUILDING_RANK,
+    }
 
 
 def _load(cache_file: Path) -> dict[str, dict]:
     try:
-        return json.loads(cache_file.read_text(encoding="utf-8"))
+        cache = json.loads(cache_file.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}  # no cache yet, or it is damaged: look everything up again
+    # The first version did not save whether the match was exact.
+    return {address: match for address, match in cache.items() if "exact" in match}
 
 
 def _save(cache_file: Path, cache: dict[str, dict]) -> None:

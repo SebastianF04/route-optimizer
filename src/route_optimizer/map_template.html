@@ -115,7 +115,8 @@ function drawMap() {
   map.attributionControl.addAttribution(
     "&copy; <a href='https://www.openstreetmap.org/copyright'>OpenStreetMap</a> contributors");
   if (location.protocol === "file:") {
-    // OpenStreetMap only sends its street images to pages with a web address.
+    // OpenStreetMap asks pages to send their web address, and a file has none.
+    // https://operations.osmfoundation.org/policies/tiles/
     document.getElementById("summary").append(". Run it with --open to see the streets");
   } else {
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
