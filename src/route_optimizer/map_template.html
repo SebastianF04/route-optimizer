@@ -89,7 +89,7 @@ function badge(stop) {
 }
 
 // The list comes first, so it still works if the map cannot load.
-const rows = route.stops.map((stop, index) => {
+const rows = route.stops.map(stop => {
   const row = document.createElement("button");
   const place = document.createElement("span");
   const time = document.createElement("span");
@@ -131,24 +131,26 @@ function drawMap() {
   const everything = route.legs.flat().concat(route.stops.map(stop => [stop.lat, stop.lon]));
   show(everything, 30, "fitBounds");
 
-  for (const [color, weight] of [["#fff", 8], ["#1d5fd1", 4]]) {
+  for (const [color, weight] of [["#fff", 8], ["var(--route)", 4]]) {
     L.polyline(route.legs, { color, weight, opacity: .9, interactive: false }).addTo(map);
   }
   const arrows = L.layerGroup().addTo(map);
-  const activeLeg = L.polyline([], { color: "#d9480f", weight: 6, interactive: false }).addTo(map);
+  const activeLeg = L.polyline([], { color: "var(--active)", weight: 6, interactive: false }).addTo(map);
 
   // Stops at the same place are drawn side by side, so that none is hidden.
-  const samePlace = {};
+  const markersAt = {};
+  const layer = index => index === 0 ? 500 : 0;  // the start stays above other stops
   const markers = route.stops.map((stop, index) => {
     if (stop.is_return) return null;  // the start already has a marker
     const place = `${stop.lat},${stop.lon}`;
-    samePlace[place] = (samePlace[place] ?? -1) + 1;
+    const alreadyThere = markersAt[place] ?? 0;
+    markersAt[place] = alreadyThere + 1;
     const icon = L.divIcon({
       html: badge(stop), className: "", iconSize: [26, 26],
-      iconAnchor: [13 - 22 * samePlace[place], 13],
+      iconAnchor: [13 - 22 * alreadyThere, 13],
     });
     return L.marker([stop.lat, stop.lon], {
-      icon, title: stop.name, keyboard: false, zIndexOffset: index === 0 ? 500 : 0,
+      icon, title: stop.name, keyboard: false, zIndexOffset: layer(index),
     }).on("click", () => select(index)).addTo(map);
   });
 
@@ -175,9 +177,8 @@ function drawMap() {
   function highlight(index, on) {
     rows[index].setAttribute("aria-pressed", on);
     markers[index]?.getElement().classList.toggle("active", on);
-    markers[index]?.setZIndexOffset(on ? 1000 : index === 0 ? 500 : 0);
+    markers[index]?.setZIndexOffset(on ? 1000 : layer(index));
   }
-  rows.forEach((row, index) => row.addEventListener("click", () => select(index)));
 
   // How much fits on the screen depends on the zoom level.
   function adjustToZoom() {
@@ -218,6 +219,8 @@ function drawMap() {
       }
     }
   }
+
+  rows.forEach((row, index) => row.addEventListener("click", () => select(index)));
   const overview = document.getElementById("overview");
   overview.hidden = false;
   overview.addEventListener("click", () => {

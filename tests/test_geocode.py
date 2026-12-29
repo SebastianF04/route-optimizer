@@ -10,7 +10,7 @@ def searches(monkeypatch):
     """Replace the address search with one that knows every address but 'nowhere'."""
     made = []
 
-    def fake_get_json(url, service):
+    def fake_get(self, url):
         made.append(url)
         if "nowhere" in url:
             return []
@@ -23,8 +23,7 @@ def searches(monkeypatch):
             }
         ]
 
-    monkeypatch.setattr(geocode, "get_json", fake_get_json)
-    monkeypatch.setattr(geocode, "SECONDS_BETWEEN_REQUESTS", 0)
+    monkeypatch.setattr(geocode.WebService, "get", fake_get)
     return made
 
 
@@ -68,11 +67,3 @@ def test_lists_every_address_that_was_not_found(searches, tmp_path):
     stops = [Stop("A", "nowhere 1"), Stop("B", "b"), Stop("C", "nowhere 2")]
     with pytest.raises(RouteError, match="nowhere 1\n  nowhere 2"):
         geocode.locate(stops, cache_file=tmp_path / "c.json")
-
-
-def test_waits_between_requests(searches, monkeypatch, tmp_path):
-    monkeypatch.setattr(geocode, "SECONDS_BETWEEN_REQUESTS", 1.0)
-    pauses = []
-    monkeypatch.setattr(geocode.time, "sleep", pauses.append)
-    geocode.locate([Stop("A", "a"), Stop("B", "b")], cache_file=tmp_path / "c.json")
-    assert pauses == [pytest.approx(1.0, abs=0.1)]

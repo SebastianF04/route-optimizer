@@ -62,21 +62,21 @@ def solve(
     """
     _validate(times)
     # Several packages for one address are a single stop, visited once.
-    places = _group_same_place(times)
+    groups = _group_same_place(times)
     if not return_to_start:
         # If driving back to the start is free, the best round trip is also the
         # best one-way trip, so the solvers only need to handle round trips.
         times = [[0.0, *row[1:]] for row in times]
 
-    firsts = [place[0] for place in places]
+    firsts = [group[0] for group in groups]
     place_times = [[times[a][b] for b in firsts] for a in firsts]
-    if len(places) <= MAX_EXACT_LOCATIONS:
+    if len(groups) <= MAX_EXACT_LOCATIONS:
         place_order = held_karp(place_times)
         proven = True
     else:
         place_order = local_search(place_times, iterations=iterations, seed=seed)
         proven = False
-    order = [stop for place in place_order for stop in places[place]]
+    order = [stop for place in place_order for stop in groups[place]]
     return Solution(order, route_duration(times, order), proven)
 
 
@@ -154,13 +154,11 @@ def held_karp(times: Matrix) -> list[int]:
             )
 
     last = min(stops, key=lambda stop: best[everything, stop] + times[stop][0])
-    order = []
+    order = [last]
     visited = everything
-    while True:
-        order.append(last)
-        if (visited, last) not in previous:
-            break
+    while (visited, last) in previous:
         visited, last = visited ^ (1 << (last - 1)), previous[visited, last]
+        order.append(last)
     return [0, *reversed(order)]
 
 
@@ -189,10 +187,10 @@ def local_search(times: Matrix, *, iterations: int, seed: int = 0) -> list[int]:
     with a small random change and repair it. The result is kept if it is at
     least as good as before, and undone otherwise.
 
-    The search starts from the given order if that beats the nearest-neighbour
-    route, so the result is never slower than the order that was passed in.
+    The search starts from the original order (0, 1, 2, ...) if that beats the
+    nearest-neighbour route, so the result is never slower than the original.
     """
-    if len(times) < 6:  # too short to kick, and trivial to solve exactly
+    if len(times) < 6:  # trivial to solve exactly, and a kick needs at least 4 stops
         return held_karp(times)
 
     rng = random.Random(seed)
@@ -205,8 +203,9 @@ def local_search(times: Matrix, *, iterations: int, seed: int = 0) -> list[int]:
     route.improve(range(len(times)))
     for _ in range(iterations):
         saved = route.save()
+        old_duration = route.duration
         route.improve(route.kick(rng))
-        if route.duration > saved[-1] + route.tolerance:
+        if route.duration > old_duration + route.tolerance:
             route.restore(saved)
     return route.path[:-1]
 
@@ -340,17 +339,15 @@ class _Route:
 
         cut_1 = position[stop] + 1
         a = path[cut_1]
-        time_1 = times[stop][a]
+        time_after = times[stop][a]
 
         best = 0.0
         best_cuts = (0, 0, 0)
-        for time, c in nearby_after[stop]:
-            saved_1 = time_1 - time
+        for time_1, c in nearby_after[stop]:
+            saved_1 = time_after - time_1
             if saved_1 <= 0:
                 break
             cut_2 = position[c] or n
-            if cut_2 == cut_1:
-                continue
             b = path[cut_2 - 1]
             # Time saved so far: two old links removed, one new link added.
             saved_2 = saved_1 + times[b][c]

@@ -7,29 +7,31 @@ import webbrowser
 from collections.abc import Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
+from pathlib import Path
 
+from route_optimizer.errors import RouteError
 from route_optimizer.formatting import format_duration
-from route_optimizer.stops import Stop
+from route_optimizer.stops import Point, Stop
 
 
 def build_map(
     route: Sequence[Stop],
     arrivals: Sequence[float],
-    legs: Sequence[Sequence[tuple[float, float]]],
+    paths: Sequence[Sequence[Point]],
     *,
-    returns: bool,
+    return_to_start: bool,
     summary: str,
 ) -> str:
     """Return the map as HTML.
 
-    ``route`` is in driving order, and ends at the start again if ``returns`` is
-    set. ``arrivals`` holds the seconds of driving needed to reach each stop, and
-    ``legs`` the line to draw between each stop and the next.
+    ``route`` is in driving order, and ends at the start again if
+    ``return_to_start`` is set. ``arrivals`` holds the seconds of driving needed to
+    reach each stop, and ``paths`` the line to draw between each stop and the next.
     """
     last = len(route) - 1
     stops = []
     for index, (stop, seconds) in enumerate(zip(route, arrivals)):
-        is_return = returns and index == last
+        is_return = return_to_start and index == last
         stops.append(
             {
                 "label": "S" if index == 0 or is_return else str(index),
@@ -44,12 +46,19 @@ def build_map(
         "total": f"{format_duration(arrivals[-1])} of driving",
         "summary": summary,
         "stops": stops,
-        "legs": legs,
+        "legs": paths,
     }
     # "<" is escaped so that a stop name containing "</script>" stays text.
     data_json = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
     template = resources.files("route_optimizer").joinpath("map_template.html")
     return template.read_text(encoding="utf-8").replace("__ROUTE_DATA__", data_json)
+
+
+def save_map(path: str | Path, html: str) -> None:
+    try:
+        Path(path).write_text(html, encoding="utf-8")
+    except OSError as error:
+        raise RouteError(f"could not write {path}: {error}") from None
 
 
 def show_map(html: str) -> None:

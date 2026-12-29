@@ -20,24 +20,23 @@ def map_data(path):
     return json.loads(re.search(r'type="application/json">(.*?)</script>', html).group(1))
 
 
-@pytest.mark.parametrize("one_way", [False, True])
-def test_example_from_start_to_finish(tmp_path, capsys, one_way):
+@pytest.mark.parametrize(("options", "return_to_start"), [([], True), (["--one-way"], False)])
+def test_example_from_start_to_finish(tmp_path, capsys, options, return_to_start):
     map_file, csv_file = tmp_path / "route.html", tmp_path / "route.csv"
-    options = ["--one-way"] if one_way else []
     args = [str(EXAMPLE), "--offline", "--map", str(map_file), "--csv", str(csv_file), *options]
     assert main(args) == 0
 
     original = read_stops(EXAMPLE)
-    ordered = read_stops(csv_file)
-    if not one_way:
-        assert ordered.pop() == original[0]
-    assert ordered[0] == original[0]
-    assert sorted(ordered, key=str) == sorted(original, key=str)
-
+    route = read_stops(csv_file)
     data = map_data(map_file)
-    assert len(data["stops"]) == len(original) + (not one_way)
-    assert len(data["legs"]) == len(data["stops"]) - 1
-    assert data["stops"][-1]["is_return"] is not one_way
+    assert len(data["stops"]) == len(route)
+    assert len(data["legs"]) == len(route) - 1
+    assert data["stops"][-1]["is_return"] == return_to_start
+
+    assert route[0] == original[0]
+    if return_to_start:
+        assert route.pop() == original[0]
+    assert sorted(route, key=str) == sorted(original, key=str)
 
     output = capsys.readouterr().out
     assert "Optimized order:" in output

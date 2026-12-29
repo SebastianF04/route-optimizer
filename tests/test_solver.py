@@ -125,23 +125,17 @@ def test_search_considers_every_possible_move():
         times = city_times(n, seed)
         order = [0, *rng.sample(range(1, n), n - 1)]
         route = _Route(order, times)
-        now = route.duration
-
-        def change(new_order):
-            return route_duration(times, new_order) - now  # noqa: B023
-
         reversals = [
-            change(order[:a] + order[a:b][::-1] + order[b:])
-            for a, b in combinations(range(1, n + 1), 2)
+            order[:a] + order[a:b][::-1] + order[b:] for a, b in combinations(range(1, n + 1), 2)
         ]
         swaps = [
-            change(order[:a] + order[b:c] + order[a:b] + order[c:])
+            order[:a] + order[b:c] + order[a:b] + order[c:]
             for a, b, c in combinations(range(1, n + 1), 3)
         ]
-        best_reversal = min(route._best_reversal(stop)[0] for stop in range(n))
-        best_swap = min(route._best_swap(stop)[0] for stop in range(n))
-        assert best_reversal == pytest.approx(min(0, *reversals))
-        assert best_swap == pytest.approx(min(0, *swaps))
+        for find, new_orders in ((route._best_reversal, reversals), (route._best_swap, swaps)):
+            predicted = min(find(stop)[0] for stop in range(n))
+            actual = min(route_duration(times, new) for new in new_orders) - route.duration
+            assert predicted == pytest.approx(min(0, actual))
 
 
 def test_many_packages_for_a_few_buildings():
@@ -178,7 +172,8 @@ def test_stops_at_the_same_place():
 
 
 def test_huge_times_do_not_cause_an_endless_loop():
-    # Rounding errors grow with the size of the numbers.
+    # Rounding errors grow with the size of the numbers. The start is extremely far
+    # from the other stops, so the errors are large enough to look like savings.
     for seed in range(5):
         rng = random.Random(seed)
         times = [[0 if a == b else 1e10 for b in range(40)] for a in range(40)]

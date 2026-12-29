@@ -9,7 +9,7 @@ dist/
 # Downloaded benchmark data (licensed CC BY-NC 4.0, so it is not included here)
 benchmarks/data/
 
-# Your own stop lists contain customer addresses. Keep them in private/ so they
-# are never committed by accident.
+# Stop lists, routes and maps can contain customer addresses. Keep yours in
+# private/ so they are never committed by accident.
 private/
 /route.html

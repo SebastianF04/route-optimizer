@@ -6,15 +6,16 @@ import argparse
 import sys
 from collections.abc import Sequence
 from itertools import accumulate
-from pathlib import Path
 
 from route_optimizer.errors import RouteError
 from route_optimizer.formatting import format_duration
 from route_optimizer.geocode import locate
-from route_optimizer.route_map import build_map, show_map
+from route_optimizer.route_map import build_map, save_map, show_map
 from route_optimizer.solver import route_duration, solve
 from route_optimizer.stops import Stop, read_stops, write_route
 from route_optimizer.travel import PUBLIC_OSRM_URL, OsrmRouter, Router, StraightLineRouter
+
+OFFLINE_NOTE = "Times are rough estimates from straight-line distances"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -59,7 +60,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def run(args: argparse.Namespace) -> None:
-    returns = not args.one_way
+    return_to_start = not args.one_way
     router: Router = StraightLineRouter() if args.offline else OsrmRouter(args.osrm_url)
 
     stops = read_stops(args.stops)
@@ -68,50 +69,47 @@ def run(args: argparse.Namespace) -> None:
     stops = locate(stops, report=print)
 
     times = router.travel_times(stops)
-    solution = solve(times, return_to_start=returns)
-    before = route_duration(times, range(len(stops)), return_to_start=returns)
+    solution = solve(times, return_to_start=return_to_start)
+    before = route_duration(times, range(len(stops)), return_to_start=return_to_start)
+    saving = describe_saving(before, solution.duration)
 
-    order = solution.order + ([0] if returns else [])
+    order = solution.order + ([0] if return_to_start else [])
     route = [stops[index] for index in order]
-    legs = [times[a][b] for a, b in zip(order, order[1:])]
-    arrivals = list(accumulate(legs, initial=0.0))
+    leg_times = [times[a][b] for a, b in zip(order, order[1:])]
+    arrivals = list(accumulate(leg_times, initial=0.0))
 
-    print_route(route, legs, arrivals)
+    print_route(route, leg_times, arrivals)
     print()
     print(f"Order in the file:  {format_duration(before)}")
     print(f"Optimized order:    {format_duration(solution.duration)}")
-    if saving := describe_saving(before, solution.duration):
+    if saving:
         print(f"Saves:              {saving}")
     if solution.is_proven_optimal:
         print("This is the fastest possible order that visits each address once.")
     if args.offline:
-        print("Times are rough estimates from straight-line distances.")
+        print(f"{OFFLINE_NOTE}.")
 
     if args.csv:
-        write_route(args.csv, route, [seconds / 60 for seconds in arrivals])
+        write_route(args.csv, route, arrivals)
         print(f"Wrote {args.csv}")
     if args.map or args.open:
-        count = len(stops) - 1
-        summary = f"{count} stop{'' if count == 1 else 's'}"
-        if saving:
-            summary += f", saves {saving} compared with the original order"
-        if args.offline:
-            summary += ". Times are rough estimates from straight-line distances"
-        html = build_map(route, arrivals, router.paths(route), returns=returns, summary=summary)
+        summary = describe_map(len(stops) - 1, saving, offline=args.offline)
+        html = build_map(
+            route, arrivals, router.paths(route), return_to_start=return_to_start, summary=summary
+        )
         if args.map:
-            try:
-                Path(args.map).write_text(html, encoding="utf-8")
-            except OSError as error:
-                raise RouteError(f"could not write {args.map}: {error}") from None
+            save_map(args.map, html)
             print(f"Wrote {args.map}")
         if args.open:
             show_map(html)
 
 
-def print_route(route: Sequence[Stop], legs: Sequence[float], arrivals: Sequence[float]) -> None:
+def print_route(
+    route: Sequence[Stop], leg_times: Sequence[float], arrivals: Sequence[float]
+) -> None:
     width = min(max(len(stop.name) for stop in route), 50)
     print(f"{'':>3}  {'Stop':<{width}}  {'Drive':>10}  {'Total':>10}")
-    for index, (stop, leg, total) in enumerate(zip(route, [None, *legs], arrivals)):
+    for index, (stop, leg, total) in enumerate(zip(route, [None, *leg_times], arrivals)):
         name = stop.name if len(stop.name) <= width else stop.name[: width - 3] + "..."
         drive = "" if leg is None else format_duration(leg)
         print(f"{index:>3}  {name:<{width}}  {drive:>10}  {format_duration(total):>10}")
@@ -119,6 +117,17 @@ def print_route(route: Sequence[Stop], legs: Sequence[float], arrivals: Sequence
 
 def describe_saving(before: float, after: float) -> str:
     """Like "48 min (43%)", or empty if the difference is under half a minute."""
-    if before - after < 30:
+    saved = before - after
+    if saved < 30:
         return ""
-    return f"{format_duration(before - after)} ({(before - after) / before:.0%})"
+    return f"{format_duration(saved)} ({saved / before:.0%})"
+
+
+def describe_map(stop_count: int, saving: str, *, offline: bool) -> str:
+    """The text above the map, like "24 stops, saves 18 min (20%) compared with ..."."""
+    text = f"{stop_count} stop{'' if stop_count == 1 else 's'}"
+    if saving:
+        text += f", saves {saving} compared with the original order"
+    if offline:
+        text += f". {OFFLINE_NOTE}"
+    return text

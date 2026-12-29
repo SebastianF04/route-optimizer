@@ -19,11 +19,7 @@ The result is within 0.5% of LKH overall and better than the driver's order on e
 
 All four rows are calculated from the same table of driving times, starting and ending at the station. The optimizer does not see the driver's order. This compares driving time only. The drivers also had to deal with delivery windows, parking and access to buildings, which the optimizer does not know about, so not all of that difference could be saved in practice.
 
-To run the comparison yourself, install the project (see below) and then run this. The LKH row needs `pip install elkai`, a Python version of LKH.
-
-```bash
-python benchmarks/amazon_routes.py
-```
+To run this comparison yourself, see [Tests and benchmark](#tests-and-benchmark).
 
 ## Getting started
 
@@ -55,7 +51,7 @@ You can use `lat` and `lon` columns instead of addresses, or a `.txt` file with 
 | Option | What it does |
 |---|---|
 | `--open` | Shows the route on an interactive map in your browser |
-| `--map FILE` | Saves the map as a web page. Opened straight from disk it has no street background, because OpenStreetMap asks pages to send their web address and a file has none. That includes opening it on a phone |
+| `--map FILE` | Saves the map as a web page. Opened as a file, for example on a phone, it shows the route without the streets behind it. Use `--open` to see those |
 | `--csv FILE` | Saves the ordered stops |
 | `--one-way` | Ends at the last stop instead of driving back to the start |
 | `--offline` | Estimates times from straight-line distances instead of asking a routing server. Needs `lat` and `lon` columns |
@@ -91,7 +87,7 @@ Three things keep this fast enough in plain Python:
 - It does not handle delivery time windows, several vehicles or live traffic.
 - The public servers are meant for light use. They allow one request per second, so looking up 100 new addresses takes about 100 seconds.
 
-## Tests
+## Tests and benchmark
 
 ```bash
 pip install -e ".[dev]"
@@ -99,6 +95,12 @@ pytest
 ```
 
 The exact solver is checked against brute force, which tries every possible order, on routes of up to 7 stops. The local search is checked against the exact solver on 10 stops, and against LKH in the benchmark.
+
+To run the comparison with the Amazon drivers (the LKH row needs `pip install elkai`, a Python version of LKH):
+
+```bash
+python benchmarks/amazon_routes.py
+```
 
 ## Credits
 

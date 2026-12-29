@@ -21,7 +21,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from route_optimizer import route_duration, solve
-from route_optimizer.solver import nearest_neighbour
+from route_optimizer.solver import Matrix, nearest_neighbour
 
 SOURCE = (
     "https://amazon-last-mile-challenges.s3.us-west-2.amazonaws.com/"
@@ -46,7 +46,7 @@ def load(key: str) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def load_routes() -> list[tuple[list[list[float]], list[int]]]:
+def load_routes() -> list[tuple[Matrix, list[int]]]:
     """Return (travel times, order driven) for each route."""
     details, times, driven = load("routes"), load("times"), load("driven")
     routes = []
@@ -62,16 +62,17 @@ def load_routes() -> list[tuple[list[list[float]], list[int]]]:
     return routes
 
 
-def measure(route: tuple[list[list[float]], list[int]]) -> dict[str, float]:
+def measure(route: tuple[Matrix, list[int]]) -> dict[str, float]:
     times, driven = route
     started = time.process_time()  # not affected by the other routes running
     solution = solve(times)
+    seconds = time.process_time() - started
     result = {
         "stops": len(times) - 1,
         "driver": route_duration(times, driven) / 60,
         "nearest": route_duration(times, nearest_neighbour(times)) / 60,
         "optimizer": solution.duration / 60,
-        "seconds": time.process_time() - started,
+        "seconds": seconds,
     }
     try:
         import elkai

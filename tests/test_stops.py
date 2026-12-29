@@ -94,7 +94,7 @@ def test_missing_file(tmp_path):
 def test_written_route_can_be_read_again(tmp_path):
     route = [Stop("Depot", "1 Main St, Portland", 45.5, -122.6), Stop("B", "", 45.6, -122.7)]
     path = tmp_path / "out.csv"
-    write_route(path, route, [0, 12.34])
+    write_route(path, route, [0, 740])
     assert read_stops(path) == route
     with open(path, newline="") as file:
         assert [row["minutes_from_start"] for row in csv.DictReader(file)] == ["0.0", "12.3"]

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import os
-import time
 import urllib.parse
 from collections.abc import Callable, Sequence
 from dataclasses import replace
@@ -17,7 +16,7 @@ from pathlib import Path
 
 from route_optimizer.errors import RouteError
 from route_optimizer.stops import Stop
-from route_optimizer.web import get_json
+from route_optimizer.web import WebService
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org"
 SECONDS_BETWEEN_REQUESTS = 1.0
@@ -44,26 +43,23 @@ def locate(
     cache = _load(cache_file)
     located = []
     not_found = []
-    last_reply = None
+    server = WebService("the address search", pause=SECONDS_BETWEEN_REQUESTS)
     for stop in stops:
-        if not stop.has_location:
-            if stop.address not in cache:
-                if last_reply is not None:
-                    wait = last_reply + SECONDS_BETWEEN_REQUESTS - time.monotonic()
-                    time.sleep(max(0.0, wait))
-                match = _search(stop.address)
-                last_reply = time.monotonic()
-                if match is None:
-                    not_found.append(stop.address)
-                    continue
-                cache[stop.address] = match
-                _save(cache_file, cache)  # keep what we have if a later one fails
-                report(f"{stop.address}  ->  {match['match']}")
-            found = cache[stop.address]
-            if not found["exact"]:
-                report(f"Only found the street or area of {stop.address}. Check it on the map")
-            stop = replace(stop, lat=found["lat"], lon=found["lon"])
-        located.append(stop)
+        if stop.has_location:
+            located.append(stop)
+            continue
+        if stop.address not in cache:
+            place = _search(server, stop.address)
+            if place is None:
+                not_found.append(stop.address)
+                continue
+            cache[stop.address] = place
+            _save(cache_file, cache)  # keep what we have if a later one fails
+            report(f"{stop.address}  ->  {place['match']}")
+        place = cache[stop.address]
+        if not place["exact"]:
+            report(f"Only found the street or area of {stop.address}. Check it on the map")
+        located.append(replace(stop, lat=place["lat"], lon=place["lon"]))
     if not_found:
         raise RouteError(
             "these addresses were not found. Check the spelling, or add 'lat' and 'lon':\n  "
@@ -72,9 +68,9 @@ def locate(
     return located
 
 
-def _search(address: str) -> dict | None:
+def _search(server: WebService, address: str) -> dict | None:
     query = urllib.parse.urlencode({"q": address, "format": "jsonv2", "limit": 1})
-    results = get_json(f"{NOMINATIM_URL}/search?{query}", "the address search")
+    results = server.get(f"{NOMINATIM_URL}/search?{query}")
     if not results:
         return None
     best = results[0]
@@ -92,8 +88,8 @@ def _load(cache_file: Path) -> dict[str, dict]:
         cache = json.loads(cache_file.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}  # no cache yet, or it is damaged: look everything up again
-    # The first version did not save whether the match was exact.
-    return {address: match for address, match in cache.items() if "exact" in match}
+    # Look up entries again if an older version saved them without "exact".
+    return {address: place for address, place in cache.items() if "exact" in place}
 
 
 def _save(cache_file: Path, cache: dict[str, dict]) -> None:

@@ -8,15 +8,12 @@ Machine), which knows about one-way streets, turn restrictions and speed limits.
 from __future__ import annotations
 
 import math
-import time
 from collections.abc import Sequence
 from typing import Protocol
 
 from route_optimizer.errors import RouteError
-from route_optimizer.stops import Stop
-from route_optimizer.web import get_json
-
-Point = tuple[float, float]  # latitude, longitude
+from route_optimizer.stops import Point, Stop
+from route_optimizer.web import WebService
 
 PUBLIC_OSRM_URL = "https://router.project-osrm.org"
 SECONDS_BETWEEN_REQUESTS = 1.0  # the public server allows one request per second
@@ -56,8 +53,8 @@ class OsrmRouter:
         if not url.startswith(("http://", "https://")):
             raise RouteError(f"the routing server must start with http:// or https://, not {url!r}")
         self.url = url.rstrip("/")
-        self._pause = SECONDS_BETWEEN_REQUESTS if self.url == PUBLIC_OSRM_URL else 0.0
-        self._last_request: float | None = None
+        pause = SECONDS_BETWEEN_REQUESTS if self.url == PUBLIC_OSRM_URL else 0.0
+        self._server = WebService("the routing server", pause=pause)
 
     def travel_times(self, stops: Sequence[Stop]) -> list[list[float]]:
         """Build the table block by block, because the server limits its size."""
@@ -124,14 +121,9 @@ class OsrmRouter:
         return paths
 
     def _get(self, service: str, stops: Sequence[Stop], options: str) -> dict:
-        if self._last_request is not None:
-            time.sleep(max(0.0, self._last_request + self._pause - time.monotonic()))
-        self._last_request = time.monotonic()
         # OSRM wants longitude first.
         points = ";".join(f"{lon:.6f},{lat:.6f}" for lat, lon in (stop.point for stop in stops))
-        reply = get_json(
-            f"{self.url}/{service}/v1/driving/{points}?{options}", "the routing server"
-        )
+        reply = self._server.get(f"{self.url}/{service}/v1/driving/{points}?{options}")
         if reply.get("code") != "Ok":
             raise RouteError(f"the routing server replied: {reply.get('message', reply)}")
         return reply

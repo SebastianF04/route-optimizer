@@ -10,6 +10,8 @@ from pathlib import Path
 
 from route_optimizer.errors import RouteError
 
+Point = tuple[float, float]  # latitude, longitude
+
 COLUMN_NAMES = {
     "name": "name",
     "address": "address",
@@ -42,7 +44,7 @@ class Stop:
         return self.lat is not None and self.lon is not None
 
     @property
-    def point(self) -> tuple[float, float]:
+    def point(self) -> Point:
         if self.lat is None or self.lon is None:
             raise ValueError(f"{self.name} has no location yet")
         return self.lat, self.lon
@@ -70,8 +72,8 @@ def read_stops(path: str | Path) -> list[Stop]:
         raise RouteError(f"could not read {path}: {error}") from None
 
     if path.suffix.lower() == ".txt":
-        stops = [Stop(name=line.strip(), address=line.strip()) for line in text.splitlines()]
-        stops = [stop for stop in stops if stop.address]
+        lines = [line.strip() for line in text.splitlines()]
+        stops = [Stop(name=line, address=line) for line in lines if line]
     else:
         try:
             stops = _parse_csv(text, path)
@@ -114,35 +116,37 @@ def _parse_csv(text: str, path: Path) -> list[Stop]:
 
 
 def _parse_row(values: dict[str, str], where: str) -> Stop:
-    address = values.get("address", "")
-    lat, lon = values.get("lat", ""), values.get("lon", "")
-    if bool(lat) != bool(lon):
-        raise RouteError(f"{where}: give both 'lat' and 'lon', or neither")
-    if not lat:
+    name, address = values.get("name", ""), values.get("address", "")
+    lat_text, lon_text = values.get("lat", ""), values.get("lon", "")
+    if not lat_text and not lon_text:
         if not address:
             raise RouteError(f"{where}: needs an address, or 'lat' and 'lon'")
-        address = ", ".join(
-            part for part in (address, *map(values.get, ("city", "state", "zip"))) if part
-        )
-        return Stop(values.get("name") or address, address)
+        parts = [address, values.get("city"), values.get("state"), values.get("zip")]
+        address = ", ".join(part for part in parts if part)
+        return Stop(name or address, address)
+
+    if not lat_text or not lon_text:
+        raise RouteError(f"{where}: give both 'lat' and 'lon', or neither")
     try:
-        point = float(lat), float(lon)
+        lat, lon = float(lat_text), float(lon_text)
     except ValueError:
         raise RouteError(f"{where}: 'lat' and 'lon' must be numbers") from None
-    if not (-90 <= point[0] <= 90 and -180 <= point[1] <= 180):
-        raise RouteError(f"{where}: ({lat}, {lon}) is not on Earth. Are 'lat' and 'lon' swapped?")
-    return Stop(values.get("name") or address or f"{lat}, {lon}", address, *point)
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise RouteError(
+            f"{where}: ({lat_text}, {lon_text}) is not on Earth. Are 'lat' and 'lon' swapped?"
+        )
+    return Stop(name or address or f"{lat_text}, {lon_text}", address, lat, lon)
 
 
-def write_route(path: str | Path, route: Sequence[Stop], minutes: Sequence[float]) -> None:
-    """Write stops in driving order. ``minutes`` is the driving time to reach each one."""
+def write_route(path: str | Path, route: Sequence[Stop], arrivals: Sequence[float]) -> None:
+    """Write stops in driving order. ``arrivals`` holds the seconds to reach each one."""
     try:
         with open(path, "w", encoding="utf-8", newline="") as file:
             writer = csv.writer(file)
             writer.writerow(["order", "name", "address", "lat", "lon", "minutes_from_start"])
-            for index, (stop, minute) in enumerate(zip(route, minutes)):
+            for index, (stop, seconds) in enumerate(zip(route, arrivals)):
                 writer.writerow(
-                    [index, stop.name, stop.address, stop.lat, stop.lon, f"{minute:.1f}"]
+                    [index, stop.name, stop.address, stop.lat, stop.lon, f"{seconds / 60:.1f}"]
                 )
     except OSError as error:
         raise RouteError(f"could not write {path}: {error}") from None
