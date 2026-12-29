@@ -1,0 +1,15 @@
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+build/
+dist/
+
+# Downloaded benchmark data (licensed CC BY-NC 4.0, so it is not included here)
+benchmarks/data/
+
+# Your own stop lists contain customer addresses. Keep them in private/ so they
+# are never committed by accident.
+private/
+/route.html

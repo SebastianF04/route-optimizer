@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delivery route</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<style>
+  :root { --route: #1d5fd1; --active: #d9480f; --ink: #1c2430; --muted: #5b6675; --line: #dfe4ea; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; height: 100vh; height: 100dvh; display: grid;
+    grid-template-columns: 340px 1fr; color: var(--ink);
+    font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  aside { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+  header { padding: 20px 20px 16px; border-bottom: 1px solid var(--line); }
+  h1 { margin: 0; font-size: 28px; line-height: 1.15; font-weight: 650; }
+  header p { margin: 6px 0 0; color: var(--muted); }
+  ol { list-style: none; margin: 0; padding: 8px 0; overflow-y: auto; flex: 1; }
+  li button {
+    width: 100%; display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: center;
+    padding: 8px 20px; border: 0; background: none; font: inherit; color: inherit;
+    text-align: left; cursor: pointer;
+  }
+  li button:hover { background: #f3f6fa; }
+  li button[aria-pressed="true"] { background: #fff1ea; }
+  button:focus-visible { outline: 2px solid var(--route); outline-offset: -2px; }
+  .place { overflow-wrap: anywhere; }
+  .time { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .badge {
+    display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+    background: var(--route); color: #fff; font-size: 12px; font-weight: 650;
+    font-variant-numeric: tabular-nums; border: 2px solid #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .4);
+  }
+  .badge.long { font-size: 10px; }
+  .badge.start { background: var(--ink); border-radius: 6px; }
+  .active .badge, [aria-pressed="true"] .badge { background: var(--active); }
+  /* When the numbers would cover each other, show dots until the map is zoomed in. */
+  .crowded .leaflet-marker-icon:not(.active) .badge:not(.start) {
+    width: 10px; height: 10px; margin: 8px; font-size: 0; border-width: 1px;
+  }
+  .arrow {
+    width: 0; height: 0; border: 6px solid transparent; border-right: 0;
+    border-left: 11px solid var(--route); filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff);
+  }
+  .arrow.active { border-left-color: var(--active); }
+  #map { min-height: 0; background: #eef1f4; }
+  #overview {
+    position: fixed; top: 10px; right: 10px; z-index: 1000; padding: 6px 12px; border: 0;
+    border-radius: 6px; background: #fff; color: var(--ink); font: inherit; cursor: pointer;
+    box-shadow: 0 1px 4px rgb(0 0 0 / .4);
+  }
+  @media (max-height: 480px) { header { padding: 10px 20px; } h1 { font-size: 20px; } }
+  @media (max-width: 900px) { body { grid-template-columns: 260px 1fr; } }
+  @media (max-width: 720px) and (orientation: portrait) {
+    body { grid-template-columns: 1fr; grid-template-rows: 55% 45%; }
+    #map { grid-row: 1; }
+    aside { border-right: 0; border-top: 1px solid var(--line); }
+    header { padding: 12px 16px; }
+    h1 { font-size: 22px; }
+    li button { padding: 10px 16px; }
+  }
+</style>
+</head>
+<body>
+<aside>
+  <header><h1 id="total"></h1><p id="summary"></p></header>
+  <ol id="stops"></ol>
+</aside>
+<div id="map"></div>
+<button id="overview" type="button" hidden>Whole route</button>
+<script id="data" type="application/json">__ROUTE_DATA__</script>
+<script>
+const route = JSON.parse(document.getElementById("data").textContent);
+document.getElementById("total").textContent = route.total;
+document.getElementById("summary").textContent = route.summary;
+
+function badge(stop) {
+  const element = document.createElement("span");
+  element.className = "badge";
+  if (stop.label === "S") element.classList.add("start");
+  if (stop.label.length > 2) element.classList.add("long");
+  element.textContent = stop.label;
+  return element;
+}
+
+// The list comes first, so it still works if the map cannot load.
+const rows = route.stops.map((stop, index) => {
+  const row = document.createElement("button");
+  const place = document.createElement("span");
+  const time = document.createElement("span");
+  place.className = "place";
+  place.textContent = stop.name;
+  time.className = "time";
+  time.textContent = stop.time;
+  row.type = "button";
+  row.setAttribute("aria-pressed", "false");
+  row.append(badge(stop), place, time);
+  const item = document.createElement("li");
+  item.append(row);
+  document.getElementById("stops").append(item);
+  return row;
+});
+
+if (window.L) drawMap();
+else document.getElementById("map").textContent = "The map needs an internet connection.";
+
+function drawMap() {
+  // Double-click zoom is off because it interferes with tapping stops quickly.
+  const map = L.map("map", { doubleClickZoom: false });
+  map.attributionControl.addAttribution(
+    "&copy; <a href='https://www.openstreetmap.org/copyright'>OpenStreetMap</a> contributors");
+  if (location.protocol === "file:") {
+    // OpenStreetMap only sends its street images to pages with a web address.
+    document.getElementById("summary").append(". Run it with --open to see the streets");
+  } else {
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
+  }
+
+  // Fit the view to some points, leaving a margin that also suits small screens.
+  function show(points, margin, move) {
+    const size = map.getSize();
+    const padding = Math.min(margin, size.x / 5, size.y / 5);
+    map[move](L.latLngBounds(points), { padding: [padding, padding], maxZoom: 16, duration: .4 });
+  }
+  const everything = route.legs.flat().concat(route.stops.map(stop => [stop.lat, stop.lon]));
+  show(everything, 30, "fitBounds");
+
+  for (const [color, weight] of [["#fff", 8], ["#1d5fd1", 4]]) {
+    L.polyline(route.legs, { color, weight, opacity: .9, interactive: false }).addTo(map);
+  }
+  const arrows = L.layerGroup().addTo(map);
+  const activeLeg = L.polyline([], { color: "#d9480f", weight: 6, interactive: false }).addTo(map);
+
+  // Stops at the same place are drawn side by side, so that none is hidden.
+  const samePlace = {};
+  const markers = route.stops.map((stop, index) => {
+    if (stop.is_return) return null;  // the start already has a marker
+    const place = `${stop.lat},${stop.lon}`;
+    samePlace[place] = (samePlace[place] ?? -1) + 1;
+    const icon = L.divIcon({
+      html: badge(stop), className: "", iconSize: [26, 26],
+      iconAnchor: [13 - 22 * samePlace[place], 13],
+    });
+    return L.marker([stop.lat, stop.lon], {
+      icon, title: stop.name, keyboard: false, zIndexOffset: index === 0 ? 500 : 0,
+    }).on("click", () => select(index)).addTo(map);
+  });
+
+  let selected = null;
+
+  // Show one stop and the road that leads to it. Selecting it again clears it.
+  function select(index) {
+    if (selected !== null) highlight(selected, false);
+    selected = selected === index ? null : index;
+    adjustToZoom();
+    if (selected === null) {
+      activeLeg.setLatLngs([]);
+      show(everything, 30, "flyToBounds");
+      return;
+    }
+    highlight(index, true);
+    rows[index].scrollIntoView({ block: "nearest" });
+    const stop = route.stops[index];
+    const leg = index > 0 ? route.legs[index - 1] : [];
+    activeLeg.setLatLngs(leg);
+    show([[stop.lat, stop.lon], ...leg], 80, "flyToBounds");
+  }
+
+  function highlight(index, on) {
+    rows[index].setAttribute("aria-pressed", on);
+    markers[index]?.getElement().classList.toggle("active", on);
+    markers[index]?.setZIndexOffset(on ? 1000 : index === 0 ? 500 : 0);
+  }
+  rows.forEach((row, index) => row.addEventListener("click", () => select(index)));
+
+  // How much fits on the screen depends on the zoom level.
+  function adjustToZoom() {
+    const points = markers.filter(Boolean).map(marker => map.project(marker.getLatLng()));
+    const covered = points.filter((a, i) => points.some((b, j) => {
+      const distance = a.distanceTo(b);
+      return i !== j && distance > 0 && distance < 20;
+    }));
+    map.getContainer().classList.toggle("crowded", covered.length > Math.max(6, points.length / 3));
+    drawArrows(points);
+  }
+
+  // Put an arrow every 90 pixels along the route, away from stops and other arrows.
+  // While a stop is selected only its leg gets arrows, because other legs can use
+  // the same road in the opposite direction.
+  function drawArrows(points) {
+    arrows.clearLayers();
+    const taken = [...points];
+    let sinceLast = 45;
+    const legs = selected === null
+      ? route.legs
+      : route.legs.slice(Math.max(selected - 1, 0), selected);
+    for (const leg of legs) {
+      const line = leg.map(point => map.project(point));
+      for (let i = 1; i < line.length; i++) {
+        const length = line[i].distanceTo(line[i - 1]);
+        sinceLast += length;
+        if (sinceLast < 90 || length < 12) continue;
+        const middle = line[i].add(line[i - 1]).divideBy(2);
+        if (taken.some(point => point.distanceTo(middle) < 22)) continue;
+        const angle = Math.atan2(line[i].y - line[i - 1].y, line[i].x - line[i - 1].x);
+        const type = selected === null ? "arrow" : "arrow active";
+        const html = `<div class="${type}" style="transform: rotate(${angle}rad)"></div>`;
+        const icon = L.divIcon({ html, className: "", iconSize: [11, 12] });
+        L.marker(map.unproject(middle), { icon, interactive: false, keyboard: false }).addTo(arrows);
+        taken.push(middle);
+        sinceLast = 0;
+      }
+    }
+  }
+  const overview = document.getElementById("overview");
+  overview.hidden = false;
+  overview.addEventListener("click", () => {
+    if (selected !== null) select(selected);
+    else show(everything, 30, "flyToBounds");
+  });
+
+  map.on("zoomend", adjustToZoom);
+  adjustToZoom();
+}
+</script>
+</body>
+</html>
