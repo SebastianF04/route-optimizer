@@ -13,7 +13,7 @@ These figures compare it with real delivery routes from the [Amazon Last Mile Ro
 | Order the drivers followed | 2,963 min |
 | Always going to the nearest stop next | 3,074 min |
 | **This optimizer** | **2,616 min (11.7% less than the drivers)** |
-| [LKH](http://webhotel4.ruc.dk/~keld/research/LKH/), a state-of-the-art solver | 2,604 min |
+| [LKH](https://doi.org/10.1007/s12532-009-0004-6), a state-of-the-art solver | 2,604 min |
 
 The result is within 0.5% of LKH overall and better than the driver's order on every route, by 6.0% to 21.7%. It takes about 4 seconds per route.
 
