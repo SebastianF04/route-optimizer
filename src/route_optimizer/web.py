@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import ssl
 import time
 import urllib.error
 import urllib.request
@@ -15,6 +16,10 @@ USER_AGENT = "route-optimizer/0.1"
 TIMEOUT_SECONDS = 30
 ATTEMPTS = 4
 SECONDS_BEFORE_RETRY = 1.0
+CERTIFICATE_TIP = (
+    "On a Mac, open the Python folder in Applications and double-click "
+    "'Install Certificates.command'. Then try again"
+)
 
 
 class WebService:
@@ -52,7 +57,10 @@ class WebService:
                 problem = f"{self.name} is busy (HTTP {error.code}). Wait a minute and try again"
             # No connection, name not found, timeout, or a reply that was cut off.
             except (OSError, http.client.HTTPException) as error:
-                problem = f"could not reach {self.name}: {getattr(error, 'reason', error)}"
+                reason = getattr(error, "reason", error)
+                problem = f"could not reach {self.name}: {reason}"
+                if isinstance(reason, ssl.SSLCertVerificationError):
+                    raise RouteError(f"{problem}\n{CERTIFICATE_TIP}") from None
             except ValueError:
                 raise RouteError(f"{self.name} sent a reply that is not valid JSON") from None
         raise RouteError(problem)

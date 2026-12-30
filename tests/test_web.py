@@ -1,5 +1,6 @@
 import io
 import socket
+import ssl
 import threading
 import urllib.error
 
@@ -68,7 +69,11 @@ def test_gives_up_in_the_end(answers, waits, problem, message):
 
 @pytest.mark.parametrize(
     ("answer", "message"),
-    [(404, "refused the request: HTTP 404"), (b"<html>", "not valid JSON")],
+    [
+        (404, "refused the request: HTTP 404"),
+        (b"<html>", "not valid JSON"),
+        (urllib.error.URLError(ssl.SSLCertVerificationError()), "Install Certificates.command"),
+    ],
 )
 def test_does_not_repeat_requests_that_cannot_work(answers, waits, answer, message):
     answers.append(answer)

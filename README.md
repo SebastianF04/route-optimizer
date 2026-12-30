@@ -34,6 +34,8 @@ route-optimizer examples/portland.csv --open
 
 This prints the route and opens the map in your browser. Press Ctrl-C to stop. The example has 24 made-up stops at real street corners, listed in the order you get by always driving to the nearest stop next.
 
+**On a Mac:** if you see `CERTIFICATE_VERIFY_FAILED`, open the Python folder in Applications and double-click `Install Certificates.command`. Python from python.org needs this once after it is installed.
+
 ### Your own stops
 
 Make a CSV file with an `address` column. The first row is where you start. Include the city and state, either in the address or in separate `city`, `state` and `zip` columns.
