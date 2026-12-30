@@ -67,7 +67,7 @@ You can use `lat` and `lon` columns instead of addresses, or a `.txt` file with 
 2. **Get driving times.** OSRM returns the time from every stop to every other stop on real roads. The two directions often differ because of one-way streets.
 3. **Find the best order.** This is the travelling salesman problem. With 24 stops there are 24! (about 6 × 10²³) possible orders, so trying them all is out of the question.
 
-The solver is written from scratch in [`solver.py`](src/route_optimizer/solver.py). Packages for the same address are first combined into one stop, so each address is visited once. Then it picks one of two methods:
+The solver is in [`solver.py`](src/route_optimizer/solver.py). Packages for the same address are first combined into one stop, so each address is visited once. Then it picks one of two methods:
 
 **Up to 15 stops: exact.** Held-Karp dynamic programming always finds the fastest order. It relies on the fact that once you know which stops are done and where you are now, the order you did them in no longer matters. This takes O(2ⁿ · n²) time instead of O(n!).
 
