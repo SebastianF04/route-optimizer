@@ -13,6 +13,7 @@ a { color: var(--route); }
 button { font: inherit; cursor: pointer; }
 :focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
 
+#form-view:focus-visible { outline: 0; }
 #form-view {
   max-width: 1040px; margin: 0 auto; padding: 56px 24px 32px;
   display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 32px 56px;

@@ -93,7 +93,7 @@ function finish(result) {
   frame.srcdoc = result.map;
   find("map").replaceChildren(frame);
   if (history.state !== "route") history.pushState("route", "");
-  showView();
+  showRoute(true);
   find("back").focus();
 }
 
@@ -116,10 +116,15 @@ function showPlaces(places) {
     }));
 }
 
-function showView() {
-  const showRoute = history.state === "route" && find("map").childElementCount > 0;
-  find("form-view").hidden = showRoute;
-  find("route-view").hidden = !showRoute;
+function showRoute(show) {
+  find("form-view").hidden = show;
+  find("route-view").hidden = !show;
+}
+
+function changeStops() {
+  showRoute(false);
+  // Not the main button: pressing Enter twice would start the search again.
+  find("form-view").focus();
 }
 
 function setStops(text) {
@@ -134,7 +139,10 @@ stops.addEventListener("input", numberLines);
 stops.addEventListener("scroll", alignNumbers);
 find("example").addEventListener("click", () => { setStops(example); go.focus(); });
 find("clear").addEventListener("click", () => { setStops(""); stops.focus(); });
-find("back").addEventListener("click", () => history.back());
+find("back").addEventListener("click", () => {
+  changeStops(); // right away, so that a double click cannot go back twice and leave the page
+  history.back();
+});
 stop.addEventListener("click", () => {
   worker.terminate();
   startWorker();
@@ -142,8 +150,8 @@ stop.addEventListener("click", () => {
   say("Stopped.");
 });
 window.addEventListener("popstate", () => {
-  showView();
-  if (history.state !== "route") go.focus();
+  if (history.state === "route" && find("map").childElementCount > 0) showRoute(true);
+  else changeStops();
 });
 // Clicking the map moves the focus into its frame.
 window.addEventListener("blur", () => { find("places").open = false; });
