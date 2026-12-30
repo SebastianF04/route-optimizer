@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Delivery route</title>
+<base target="_blank">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
       integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
@@ -19,7 +20,7 @@
   aside { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
   header { padding: 20px 20px 16px; border-bottom: 1px solid var(--line); }
   h1 { margin: 0; font-size: 28px; line-height: 1.15; font-weight: 650; }
-  header p { margin: 6px 0 0; color: var(--muted); }
+  header p { margin: 6px 0 0; font-size: 17px; }
   ol { list-style: none; margin: 0; padding: 8px 0; overflow-y: auto; flex: 1; }
   li button {
     width: 100%; display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: center;
@@ -49,6 +50,8 @@
   }
   .arrow.active { border-left-color: var(--active); }
   #map { min-height: 0; background: #eef1f4; }
+  /* Overlap the map images by a pixel, or thin lines show between them at half zoom levels. */
+  #map .leaflet-tile { width: 257px !important; height: 257px !important; mix-blend-mode: normal; }
   #overview {
     position: fixed; top: 10px; right: 10px; z-index: 1000; padding: 6px 12px; border: 0;
     border-radius: 6px; background: #fff; color: var(--ink); font: inherit; cursor: pointer;
@@ -111,7 +114,7 @@ else document.getElementById("map").textContent = "The map needs an internet con
 
 function drawMap() {
   // Double-click zoom is off because it interferes with tapping stops quickly.
-  const map = L.map("map", { doubleClickZoom: false });
+  const map = L.map("map", { doubleClickZoom: false, zoomSnap: .5 });
   map.attributionControl.addAttribution(
     "&copy; <a href='https://www.openstreetmap.org/copyright'>OpenStreetMap</a> contributors");
   if (location.protocol === "file:") {

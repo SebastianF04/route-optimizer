@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Route optimizer</title>
+<meta name="description" content="Finds the fastest order to drive a list of delivery stops.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%231d5fd1'/><path d='M9 21l5-10 4 8 5-8' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<link rel="stylesheet" href="web/style.css">
+<script src="web/app.js" type="module"></script>
+</head>
+<body>
+<main id="form-view">
+  <header>
+    <h1>Route optimizer</h1>
+    <p>Enter your delivery stops and get the fastest order to drive them. The example is 22 libraries in Brooklyn, listed by always driving to the nearest one next.</p>
+  </header>
+
+  <form id="form">
+    <div class="label">
+      <label for="stops">One address per line. The first is where you start.</label>
+      <button type="button" class="link" id="example">Example</button>
+      <button type="button" class="link" id="clear">Clear</button>
+    </div>
+    <div class="editor">
+      <div class="gutter" aria-hidden="true"><div id="numbers"></div></div>
+      <textarea id="stops" wrap="off" spellcheck="false" autocapitalize="words"
+                placeholder="10 Grand Army Plaza, Brooklyn, NY 11238"></textarea>
+    </div>
+    <label class="check"><input type="checkbox" id="return" checked> Drive back to the start</label>
+    <div class="actions">
+      <button type="submit" id="go">Find the fastest order</button>
+      <button type="button" class="link" id="stop" hidden>Stop</button>
+    </div>
+    <p id="status" role="status"></p>
+  </form>
+
+  <aside>
+    <h2>How it works</h2>
+    <ol>
+      <li>Finds each address on OpenStreetMap.</li>
+      <li>Gets the driving time between every pair of stops on real roads, including one-way streets.</li>
+      <li>Searches for the fastest order. Up to 15 stops, it is always the best possible one.</li>
+    </ol>
+    <p>On 13 real Amazon routes it needed 11.7% less driving time than the order the drivers followed. <a href="https://github.com/SebastianF04/route-optimizer#results">See the results</a></p>
+    <p>The solver is written in Python and runs right here in your browser. <a href="https://github.com/SebastianF04/route-optimizer">See the code</a></p>
+  </aside>
+
+  <footer>
+    <p>The example's map data is saved with this page. Other addresses are sent to the public <a href="https://nominatim.org">Nominatim</a> and <a href="https://project-osrm.org">OSRM</a> servers, so please do not enter customers' addresses. Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.</p>
+  </footer>
+</main>
+
+<section id="route-view" aria-label="Fastest route" hidden>
+  <nav>
+    <button type="button" id="back">← Change stops</button>
+    <a href="https://github.com/SebastianF04/route-optimizer" target="_blank">See the code</a>
+    <details id="places"><summary id="places-title"></summary><ul id="places-list"></ul></details>
+  </nav>
+  <div id="map"></div>
+</section>
+</body>
+</html>

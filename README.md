@@ -2,6 +2,8 @@
 
 Give it a list of delivery stops and it finds the fastest order to drive them, using real road travel times. It prints the route and can draw it on an interactive map.
 
+**[Try it in your browser](https://sebastianf04.github.io/route-optimizer/)**, with nothing to install.
+
 ![Map of an optimized 24-stop route through Portland](docs/map.jpg)
 
 ## Results
@@ -83,11 +85,13 @@ Three things keep this fast enough in plain Python:
 - Each stop is only connected to its 10 nearest stops and a few further away, and the search stops early once they are too far away to be likely to help. This gives up a little quality for a lot of speed.
 - After a change, only the stops next to it are checked again.
 
+**The web page** runs the same Python program inside the browser with [Pyodide](https://pyodide.org), so there is no server to pay for or look after. Its example uses saved map data and works even when the map servers are busy. The files are in [`web/`](web). To open the page on your own computer, run `python3 -m http.server` in this folder and go to http://localhost:8000.
+
 ## Limits
 
 - For 16 stops or more, the route is not guaranteed to be the best possible.
 - It does not handle delivery time windows, several vehicles or live traffic.
-- The public servers are meant for light use. They allow one request per second, so looking up 100 new addresses takes about 100 seconds.
+- The public servers are meant for light use. They allow one request per second, so looking up 100 new addresses takes about 100 seconds. The web page takes up to 50 stops for the same reason.
 
 ## Tests and benchmark
 
@@ -106,4 +110,4 @@ python benchmarks/amazon_routes.py
 
 ## Credits
 
-Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Routing by [OSRM](https://project-osrm.org), address search by [Nominatim](https://nominatim.org), maps by [Leaflet](https://leafletjs.com). Benchmark data © Amazon.com, licensed under CC BY-NC 4.0. It is downloaded when you run the benchmark and not included here.
+Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Routing by [OSRM](https://project-osrm.org), address search by [Nominatim](https://nominatim.org), maps by [Leaflet](https://leafletjs.com). The web page runs Python with [Pyodide](https://pyodide.org). Benchmark data © Amazon.com, licensed under CC BY-NC 4.0. It is downloaded when you run the benchmark and not included here.

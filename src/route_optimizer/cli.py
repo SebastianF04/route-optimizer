@@ -127,7 +127,7 @@ def describe_map(stop_count: int, saving: str, *, offline: bool) -> str:
     """The text above the map, like "24 stops, saves 18 min (20%) compared with ..."."""
     text = f"{stop_count} stop{'' if stop_count == 1 else 's'}"
     if saving:
-        text += f", saves {saving} compared with the original order"
+        text += f", saves {saving} compared with the order in your list"
     if offline:
         text += f". {OFFLINE_NOTE}"
     return text
